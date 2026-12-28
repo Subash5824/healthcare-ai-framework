@@ -67,8 +67,18 @@ def predict_with_confidence(text: str, temperature: float | None = None) -> dict
     probs = exp / np.sum(exp, axis=1, keepdims=True)
     confidence = float(np.max(probs))
 
-    predicted_specialty = str(model.classes_[int(np.argmax(scores))])
-    keywords = top_keywords.get(predicted_specialty, [])[:5]
+    class_idx = int(np.argmax(scores))
+    predicted_specialty = str(model.classes_[class_idx])
+
+    feature_names = vectorizer.get_feature_names_out()
+    coefs = model.coef_[class_idx] if model.coef_.shape[0] > 1 else model.coef_[0]
+    nonzero_indices = X[0].nonzero()[1]
+    contributions = [
+        (int(idx), float(X[0, idx] * coefs[idx]))
+        for idx in nonzero_indices
+    ]
+    contributions.sort(key=lambda item: item[1], reverse=True)
+    keywords = [str(feature_names[idx]) for idx, _ in contributions[:5]]
 
     if confidence >= 0.70:
         routing = "normal"
