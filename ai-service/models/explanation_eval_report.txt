@@ -1,0 +1,14 @@
+=== Recommendation Explanation Relevance Evaluation ===
+Case 01 [PASS] | Predicted: Cardiology       | Top-3: ['headache chest', 'chest pain', 'dizziness'] | Matched: ['headache chest', 'chest pain', 'dizziness']
+Case 02 [PASS] | Predicted: Dermatology      | Top-3: ['skin', 'rash', 'sore'] | Matched: ['skin', 'rash']
+Case 03 [PASS] | Predicted: Pulmonology      | Top-3: ['cough', 'coughing', 'mucus'] | Matched: ['cough', 'mucus']
+Case 04 [PASS] | Predicted: Urology          | Top-3: ['pee', 'urinate', 'urine'] | Matched: ['urinate', 'urine']
+Case 05 [PASS] | Predicted: General Medicine | Top-3: ['eye', 'sneezing', 'chill'] | Matched: ['eye', 'sneezing', 'chill']
+Case 06 [PASS] | Predicted: General Surgery  | Top-3: ['anus', 'leg', 'calf'] | Matched: ['leg', 'calf']
+Case 07 [PASS] | Predicted: Orthopedics      | Top-3: ['neck', 'weakness', 'muscle'] | Matched: ['neck', 'weakness', 'muscle']
+Case 08 [PASS] | Predicted: Neurology        | Top-3: ['vision', 'visual', 'indigestion'] | Matched: ['vision', 'visual']
+Case 09 [PASS] | Predicted: Gastroenterology | Top-3: ['weight', 'eating', 'food'] | Matched: ['weight', 'eating', 'food']
+Case 10 [PASS] | Predicted: Endocrinology    | Top-3: ['palpitation', 'infection', 'healing'] | Matched: ['palpitation', 'infection', 'healing']
+
+Overall Explanation Relevance: 10/10 (100.0%)
+Target: >= 80.0% -> MET

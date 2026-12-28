@@ -1,0 +1,5 @@
+model,val_accuracy,accuracy,precision,recall,f1
+LogisticRegression,0.8556,0.9,0.9155,0.9,0.8898
+MultinomialNB,0.7944,0.8278,0.8136,0.8278,0.8011
+LinearSVC,0.9667,0.9611,0.9618,0.9611,0.9611
+RandomForestClassifier,0.9278,0.9333,0.9428,0.9333,0.9278
