@@ -1,5 +1,6 @@
 const express = require('express');
-const { supabase, supabaseAuth } = require('../supabase');
+const { supabase, supabaseAuth } = require('../config/supabase');
+const { sendEmail, logNotification } = require('../services/mailer');
 
 const router = express.Router();
 const ALLOWED_ROLES = new Set(['patient', 'doctor', 'admin']);
@@ -108,6 +109,49 @@ router.post('/login', async (req, res) => {
 
     if (profileError || !profile) {
       return res.status(403).json({ error: 'User profile not found' });
+    }
+
+    if (profile.role === 'patient') {
+      try {
+        const { data: patient } = await supabase
+          .from('patients')
+          .select('id')
+          .eq('user_id', profile.id)
+          .single();
+
+        if (patient?.id) {
+          const now = new Date();
+          const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+          const { data: upcomingAppointments } = await supabase
+            .from('appointments')
+            .select('id, slot_time, doctor_id')
+            .eq('patient_id', patient.id)
+            .eq('reminder_sent', false)
+            .neq('status', 'cancelled')
+            .gte('slot_time', now.toISOString())
+            .lte('slot_time', in24Hours.toISOString());
+
+          for (const appt of upcomingAppointments || []) {
+            const subject = 'Appointment Reminder';
+            const body = `Reminder: You have an upcoming appointment scheduled for ${appt.slot_time}.`;
+            const status = await sendEmail(profile.email, subject, body);
+            await logNotification({
+              recipient_user_id: profile.id,
+              channel: 'email',
+              subject,
+              body,
+              status,
+            });
+            await supabase
+              .from('appointments')
+              .update({ reminder_sent: true })
+              .eq('id', appt.id);
+          }
+        }
+      } catch (remErr) {
+        console.error('Login reminder check error:', remErr.message);
+      }
     }
 
     return res.json({

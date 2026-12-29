@@ -1,7 +1,8 @@
 const express = require('express');
-const { supabase } = require('../supabase');
+const { supabase } = require('../config/supabase');
 const authMiddleware = require('../middleware/auth');
-const { logTimeline } = require('../timeline');
+const { logTimeline } = require('../services/timeline');
+const { sendEmail, logNotification } = require('../services/mailer');
 
 const router = express.Router();
 
@@ -58,6 +59,39 @@ router.post('/book', authMiddleware, async (req, res) => {
       doctor_id,
       slot_time,
     });
+
+    try {
+      const [{ data: doctorInfo }, { data: patientInfo }] = await Promise.all([
+        supabase
+          .from('doctors')
+          .select('specialization, users(full_name, email)')
+          .eq('id', doctor_id)
+          .single(),
+        supabase
+          .from('patients')
+          .select('users(full_name, email)')
+          .eq('id', patient_id)
+          .single(),
+      ]);
+
+      const patientEmail = patientInfo?.users?.email || req.user.email;
+      const rawDoctorName = doctorInfo?.users?.full_name || 'Assigned Doctor';
+      const doctorName = rawDoctorName.replace(/^Dr\.?\s+/i, '');
+      const specialization = doctorInfo?.specialization || 'General Medicine';
+      const subject = 'Appointment Confirmed';
+      const body = `Your appointment with Dr. ${doctorName} (${specialization}) is confirmed for ${slot_time}.`;
+
+      const status = await sendEmail(patientEmail, subject, body);
+      await logNotification({
+        recipient_user_id: req.user.id,
+        channel: 'email',
+        subject,
+        body,
+        status,
+      });
+    } catch (notifyErr) {
+      console.error('Appointment confirmation email error:', notifyErr.message);
+    }
 
     return res.status(201).json({ appointment: data });
   } catch (err) {

@@ -1,7 +1,12 @@
 """Tune softmax temperature T on the validation split and select T = 0.10."""
 
 import json
+import sys
 from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 import joblib
 import numpy as np
@@ -9,9 +14,8 @@ import pandas as pd
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import train_test_split
 
-from preprocessing import detect_dataset_columns, preprocess
+from app.preprocessing import detect_dataset_columns, preprocess
 
-BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 MODELS_DIR = BASE_DIR / "models"
 

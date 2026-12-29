@@ -1,4 +1,4 @@
-const { supabase } = require('./supabase');
+const { supabase } = require('../config/supabase');
 
 async function logTimeline(patient_id, event_type, event_data = {}) {
   const { error } = await supabase.from('health_timeline').insert({

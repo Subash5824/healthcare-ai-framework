@@ -1,9 +1,15 @@
 """Test confidence-aware specialty prediction, OOV guard, and 3-tier routing."""
 
+import sys
 from collections import Counter
+from pathlib import Path
 
-from confidence import predict_with_confidence
-from preprocessing import preprocess
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from app.confidence import predict_with_confidence
+from app.preprocessing import preprocess
 
 SAMPLE_INPUTS = [
     "I have chest pain and shortness of breath",

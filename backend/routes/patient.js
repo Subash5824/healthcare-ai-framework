@@ -1,8 +1,9 @@
 const express = require('express');
 const axios = require('axios');
-const { supabase } = require('../supabase');
+const { supabase } = require('../config/supabase');
 const authMiddleware = require('../middleware/auth');
-const { logTimeline } = require('../timeline');
+const { logTimeline } = require('../services/timeline');
+const { notifyUrgentAlert } = require('../services/mailer');
 
 const router = express.Router();
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
@@ -44,11 +45,15 @@ router.post('/symptoms', authMiddleware, async (req, res) => {
         return res.status(500).json({ error: logErr.message });
       }
 
-      const { error: alertErr } = await supabase.from('urgent_alerts').insert({
-        patient_id: patient.id,
-        symptom_text: text,
-        matched_pattern: urgentData.matched_pattern,
-      });
+      const { data: alertRow, error: alertErr } = await supabase
+        .from('urgent_alerts')
+        .insert({
+          patient_id: patient.id,
+          symptom_text: text,
+          matched_pattern: urgentData.matched_pattern,
+        })
+        .select('id')
+        .single();
       if (alertErr) {
         return res.status(500).json({ error: alertErr.message });
       }
@@ -56,6 +61,14 @@ router.post('/symptoms', authMiddleware, async (req, res) => {
       await logTimeline(patient.id, 'urgent_alert', {
         matched_pattern: urgentData.matched_pattern,
       });
+
+      if (alertRow?.id) {
+        try {
+          await notifyUrgentAlert(alertRow.id);
+        } catch (notifyErr) {
+          console.error('notifyUrgentAlert error:', notifyErr.message);
+        }
+      }
 
       return res.json({
         urgent: true,

@@ -1,13 +1,17 @@
 """Evaluate Recommendation Explanation Relevance using top-3 class keywords."""
 
 import json
+import sys
 from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 import joblib
 
-from preprocessing import preprocess_text
+from app.preprocessing import preprocess_text
 
-BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
 
 TEST_CASES = [

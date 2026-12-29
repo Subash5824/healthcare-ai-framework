@@ -1,4 +1,4 @@
-const { supabase } = require('../supabase');
+const { supabase } = require('../config/supabase');
 
 async function authMiddleware(req, res, next) {
   try {

@@ -1,7 +1,12 @@
 """Train and evaluate 4 specialty classification models and export artifacts."""
 
 import json
+import sys
 from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 import joblib
 import numpy as np
@@ -14,9 +19,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.svm import LinearSVC
 
-from preprocessing import detect_dataset_columns, preprocess_text
+from app.preprocessing import detect_dataset_columns, preprocess_text
 
-BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 MODELS_DIR = BASE_DIR / "models"
 
