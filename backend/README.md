@@ -37,25 +37,30 @@ npm run dev
   - `POST /api/auth/register`
   - `POST /api/auth/login` (triggers 24-hour appointment reminders for patients)
 - **Patient** (`/api/patient`, auth required):
-  - `POST /api/patient/symptoms`
+  - `GET /api/patient/profile`, `PUT /api/patient/profile`
+  - `POST /api/patient/symptoms` (includes 30-day recurring symptom `trend`)
   - `GET /api/patient/doctors`
-  - `GET /api/patient/timeline`
+  - `GET /api/patient/timeline` (returns `{ events, trend_summary }`)
 - **Appointments** (`/api/appointment`, auth required):
   - `POST /api/appointment/book`
   - `PUT /api/appointment/:id/reschedule`
   - `PUT /api/appointment/:id/cancel`
   - `GET /api/appointment/mine`
 - **Doctor** (`/api/doctor`, auth required):
+  - `GET /api/doctor/profile`, `PUT /api/doctor/profile`
   - `PUT /api/doctor/availability`
   - `POST /api/doctor/consultation`
   - `GET /api/doctor/alerts`
   - `GET /api/doctor/patient/:id`
 - **Admin** (`/api/admin`, admin role required):
   - `GET /api/admin/doctors`, `POST /api/admin/doctors`, `PUT /api/admin/doctors/:id`
+  - `GET /api/admin/appointments`
   - `GET /api/admin/alerts`, `POST /api/admin/alerts/:id/acknowledge`
   - `GET /api/admin/rules`, `POST /api/admin/rules`, `PUT /api/admin/rules/:id`, `DELETE /api/admin/rules/:id`
+  - `POST /api/admin/test-rule`
   - `GET /api/admin/reports`
   - `GET /api/admin/notifications`
   - `POST /api/admin/notify-urgent`
+  - `GET /api/admin/system-status`
 - **Agent** (`/api/agent`, auth required):
   - `POST /api/agent/chat`

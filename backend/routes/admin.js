@@ -1,10 +1,12 @@
 const express = require('express');
+const axios = require('axios');
 const { supabase } = require('../config/supabase');
 const authMiddleware = require('../middleware/auth');
 const { notifyUrgentAlert } = require('../services/mailer');
 const { withEscalatedFlag } = require('../helpers/alerts');
 
 const router = express.Router();
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 
 function requireAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'admin') {
@@ -288,6 +290,96 @@ router.post('/notify-urgent', async (req, res) => {
     return res.json(result);
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to notify urgent alert' });
+  }
+});
+
+router.get('/appointments', async (_req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('appointments')
+      .select(
+        'id, patient_id, doctor_id, slot_time, status, reminder_sent, created_at, ' +
+          'patients(id, users(full_name, email)), ' +
+          'doctors(id, specialization, users(full_name, email))'
+      )
+      .order('slot_time', { ascending: false });
+
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    const appointments = data || [];
+    const summary = {
+      total: appointments.length,
+      booked: 0,
+      completed: 0,
+      cancelled: 0,
+      rescheduled: 0,
+    };
+
+    for (const appt of appointments) {
+      if (appt.status && Object.prototype.hasOwnProperty.call(summary, appt.status)) {
+        summary[appt.status] += 1;
+      }
+    }
+
+    return res.json({ summary, appointments });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch appointments' });
+  }
+});
+
+router.post('/test-rule', async (req, res) => {
+  try {
+    const { text } = req.body || {};
+    if (!text || !String(text).trim()) {
+      return res.status(400).json({ error: 'text is required' });
+    }
+    const aiRes = await axios.post(`${AI_SERVICE_URL}/urgent-check`, { text });
+    return res.json(aiRes.data);
+  } catch (err) {
+    const status = err.response?.status || 500;
+    const message = err.response?.data?.detail || err.message || 'Rule test failed';
+    return res.status(status).json({ error: message });
+  }
+});
+
+router.get('/system-status', async (_req, res) => {
+  try {
+    let ai_service = 'down';
+    try {
+      const healthRes = await axios.get(`${AI_SERVICE_URL}/health`, { timeout: 2000 });
+      if (healthRes.data?.status === 'ok') {
+        ai_service = 'ok';
+      }
+    } catch (_err) {
+      ai_service = 'down';
+    }
+
+    const [usersRes, doctorsRes, patientsRes, apptsRes, alertsRes, rulesRes] = await Promise.all([
+      supabase.from('users').select('*', { count: 'exact', head: true }),
+      supabase.from('doctors').select('*', { count: 'exact', head: true }),
+      supabase.from('patients').select('*', { count: 'exact', head: true }),
+      supabase.from('appointments').select('*', { count: 'exact', head: true }),
+      supabase.from('urgent_alerts').select('*', { count: 'exact', head: true }),
+      supabase.from('rules').select('*', { count: 'exact', head: true }),
+    ]);
+
+    return res.json({
+      backend: 'ok',
+      ai_service,
+      counts: {
+        users: usersRes.count || 0,
+        doctors: doctorsRes.count || 0,
+        patients: patientsRes.count || 0,
+        appointments: apptsRes.count || 0,
+        urgent_alerts: alertsRes.count || 0,
+        rules: rulesRes.count || 0,
+      },
+      checked_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to check system status' });
   }
 });
 

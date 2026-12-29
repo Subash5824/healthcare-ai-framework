@@ -15,6 +15,73 @@ async function getDoctorByUserId(userId) {
   return data || null;
 }
 
+router.get('/profile', authMiddleware, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('doctors')
+      .select('id, user_id, specialization, contact, available_slots, created_at, users(full_name, email)')
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (error || !data) {
+      return res.status(403).json({ error: 'Doctor profile not found' });
+    }
+
+    return res.json({ doctor: data });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch doctor profile' });
+  }
+});
+
+router.put('/profile', authMiddleware, async (req, res) => {
+  try {
+    const doctor = await getDoctorByUserId(req.user.id);
+    if (!doctor) {
+      return res.status(403).json({ error: 'Doctor profile not found' });
+    }
+
+    const { full_name, specialization, contact } = req.body || {};
+
+    if (full_name !== undefined) {
+      const { error: userErr } = await supabase
+        .from('users')
+        .update({ full_name })
+        .eq('id', req.user.id);
+      if (userErr) {
+        return res.status(400).json({ error: userErr.message });
+      }
+    }
+
+    const doctorUpdates = {};
+    if (specialization !== undefined) doctorUpdates.specialization = specialization;
+    if (contact !== undefined) doctorUpdates.contact = contact;
+
+    if (Object.keys(doctorUpdates).length > 0) {
+      const { error: docErr } = await supabase
+        .from('doctors')
+        .update(doctorUpdates)
+        .eq('user_id', req.user.id);
+      if (docErr) {
+        return res.status(400).json({ error: docErr.message });
+      }
+    }
+
+    const { data: updated, error: fetchErr } = await supabase
+      .from('doctors')
+      .select('id, user_id, specialization, contact, available_slots, created_at, users(full_name, email)')
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (fetchErr || !updated) {
+      return res.status(500).json({ error: fetchErr?.message || 'Failed to load updated doctor profile' });
+    }
+
+    return res.json({ doctor: updated, full_name: updated.users?.full_name || null });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to update doctor profile' });
+  }
+});
+
 router.put('/availability', authMiddleware, async (req, res) => {
   try {
     const { available_slots } = req.body || {};

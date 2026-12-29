@@ -102,9 +102,25 @@ router.post('/symptoms', authMiddleware, async (req, res) => {
       routing: predictData.routing,
     });
 
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { count: trendCount } = await supabase
+      .from('symptom_logs')
+      .select('*', { count: 'exact', head: true })
+      .eq('patient_id', patient.id)
+      .eq('predicted_specialty', predictData.final_specialty)
+      .gte('created_at', thirtyDaysAgo);
+
+    const count = trendCount || 0;
+
     return res.json({
       urgent: false,
       ...predictData,
+      trend: {
+        recurring: count >= 2,
+        count,
+        specialty: predictData.final_specialty,
+        window_days: 30,
+      },
     });
   } catch (err) {
     const status = err.response?.status || 500;
@@ -135,6 +151,74 @@ router.get('/doctors', authMiddleware, async (req, res) => {
   }
 });
 
+router.get('/profile', authMiddleware, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('patients')
+      .select('id, user_id, age, gender, medical_history, created_at, users(full_name, email)')
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (error || !data) {
+      return res.status(403).json({ error: 'Patient profile not found for user' });
+    }
+
+    return res.json({ profile: data });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch patient profile' });
+  }
+});
+
+router.put('/profile', authMiddleware, async (req, res) => {
+  try {
+    const patient = await getPatientByUserId(req.user.id);
+    if (!patient) {
+      return res.status(403).json({ error: 'Patient profile not found for user' });
+    }
+
+    const { full_name, age, gender, medical_history } = req.body || {};
+
+    if (full_name !== undefined) {
+      const { error: userErr } = await supabase
+        .from('users')
+        .update({ full_name })
+        .eq('id', req.user.id);
+      if (userErr) {
+        return res.status(400).json({ error: userErr.message });
+      }
+    }
+
+    const patientUpdates = {};
+    if (age !== undefined) patientUpdates.age = age;
+    if (gender !== undefined) patientUpdates.gender = gender;
+    if (medical_history !== undefined) patientUpdates.medical_history = medical_history;
+
+    if (Object.keys(patientUpdates).length > 0) {
+      const { error: patErr } = await supabase
+        .from('patients')
+        .update(patientUpdates)
+        .eq('user_id', req.user.id);
+      if (patErr) {
+        return res.status(400).json({ error: patErr.message });
+      }
+    }
+
+    const { data: updated, error: fetchErr } = await supabase
+      .from('patients')
+      .select('id, user_id, age, gender, medical_history, created_at, users(full_name, email)')
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (fetchErr || !updated) {
+      return res.status(500).json({ error: fetchErr?.message || 'Failed to load updated profile' });
+    }
+
+    return res.json({ profile: updated });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to update patient profile' });
+  }
+});
+
 router.get('/timeline', authMiddleware, async (req, res) => {
   try {
     const patient = await getPatientByUserId(req.user.id);
@@ -142,17 +226,48 @@ router.get('/timeline', authMiddleware, async (req, res) => {
       return res.status(403).json({ error: 'Patient profile not found for user' });
     }
 
-    const { data, error } = await supabase
-      .from('health_timeline')
-      .select('id, patient_id, event_type, event_data, created_at')
-      .eq('patient_id', patient.id)
-      .order('created_at', { ascending: false });
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-    if (error) {
-      return res.status(500).json({ error: error.message });
+    const [{ data: events, error: eventsErr }, { data: recentLogs, error: logsErr }] =
+      await Promise.all([
+        supabase
+          .from('health_timeline')
+          .select('id, patient_id, event_type, event_data, created_at')
+          .eq('patient_id', patient.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('symptom_logs')
+          .select('predicted_specialty')
+          .eq('patient_id', patient.id)
+          .not('predicted_specialty', 'is', null)
+          .gte('created_at', thirtyDaysAgo),
+      ]);
+
+    if (eventsErr) {
+      return res.status(500).json({ error: eventsErr.message });
+    }
+    if (logsErr) {
+      return res.status(500).json({ error: logsErr.message });
     }
 
-    return res.json({ patient_id: patient.id, timeline: data || [] });
+    const specialtyCounts = new Map();
+    for (const row of recentLogs || []) {
+      const spec = row.predicted_specialty;
+      if (spec) {
+        specialtyCounts.set(spec, (specialtyCounts.get(spec) || 0) + 1);
+      }
+    }
+
+    const trend_summary = Array.from(specialtyCounts.entries())
+      .filter(([, count]) => count >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .map(([specialty, count]) => ({ specialty, count }));
+
+    return res.json({
+      patient_id: patient.id,
+      events: events || [],
+      trend_summary,
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to fetch timeline' });
   }
