@@ -1,9 +1,12 @@
+const crypto = require('crypto');
 const express = require('express');
 const { supabase, supabaseAuth } = require('../config/supabase');
 const { sendEmail, logNotification } = require('../services/mailer');
 
 const router = express.Router();
 const ALLOWED_ROLES = new Set(['patient', 'doctor', 'admin']);
+const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const otpStore = new Map();
 
 router.post('/register', async (req, res) => {
   try {
@@ -160,6 +163,101 @@ router.post('/login', async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
+router.post('/send-otp', async (req, res) => {
+  try {
+    const { email, full_name } = req.body || {};
+    if (!email || !String(email).trim()) {
+      return res.status(400).json({ error: 'email is required' });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const code = String(crypto.randomInt(100000, 1000000));
+
+    otpStore.set(normalizedEmail, {
+      code,
+      expiresAt: Date.now() + OTP_EXPIRY_MS,
+      full_name: full_name || null,
+    });
+
+    try {
+      await sendEmail(
+        normalizedEmail,
+        'SymptoCare AI Verification Code',
+        `Your code is ${code}. Expires in 10 minutes.`
+      );
+    } catch (mailErr) {
+      console.error('send-otp email error:', mailErr.message);
+    }
+
+    return res.json({
+      ok: true,
+      otp_required: true,
+      expires_in_minutes: 10,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to send OTP' });
+  }
+});
+
+router.post('/verify-otp', async (req, res) => {
+  try {
+    const { email, code, password, full_name, age, gender } = req.body || {};
+    if (!email || !code || !password) {
+      return res.status(400).json({ error: 'email, code, and password are required' });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const entry = otpStore.get(normalizedEmail);
+
+    if (!entry || entry.expiresAt < Date.now() || String(entry.code) !== String(code).trim()) {
+      if (entry && entry.expiresAt < Date.now()) {
+        otpStore.delete(normalizedEmail);
+      }
+      return res.status(400).json({ error: 'Invalid or expired code' });
+    }
+
+    otpStore.delete(normalizedEmail);
+
+    const { data, error } = await supabaseAuth.auth.signUp({
+      email: normalizedEmail,
+      password,
+    });
+
+    if (error || !data?.user) {
+      return res.status(400).json({ error: error?.message || 'Registration failed' });
+    }
+
+    const userId = data.user.id;
+
+    const { error: userErr } = await supabase.from('users').insert({
+      id: userId,
+      email: normalizedEmail,
+      full_name: full_name || entry.full_name || null,
+      role: 'patient',
+    });
+    if (userErr) {
+      return res.status(400).json({ error: userErr.message });
+    }
+
+    const { error: patErr } = await supabase.from('patients').insert({
+      user_id: userId,
+      age: age !== undefined ? age : null,
+      gender: gender || null,
+    });
+    if (patErr) {
+      return res.status(400).json({ error: patErr.message });
+    }
+
+    return res.status(201).json({
+      ok: true,
+      user_id: userId,
+      token: data.session?.access_token || null,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'OTP verification failed' });
   }
 });
 

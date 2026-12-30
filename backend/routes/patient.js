@@ -115,6 +115,7 @@ router.post('/symptoms', authMiddleware, async (req, res) => {
     return res.json({
       urgent: false,
       ...predictData,
+      negated_matches: urgentData.negated_matches || [],
       trend: {
         recurring: count >= 2,
         count,
@@ -270,6 +271,66 @@ router.get('/timeline', authMiddleware, async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to fetch timeline' });
+  }
+});
+
+router.get('/prescriptions', authMiddleware, async (req, res) => {
+  try {
+    const patient = await getPatientByUserId(req.user.id);
+    if (!patient) {
+      return res.status(403).json({ error: 'Patient profile not found for user' });
+    }
+
+    const { data, error } = await supabase
+      .from('consultations')
+      .select(
+        'id, appointment_id, notes, prescription, follow_up, created_at, ' +
+          'appointments!inner(patient_id), ' +
+          'doctors(specialization, users(full_name))'
+      )
+      .eq('appointments.patient_id', patient.id)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    const prescriptions = (data || []).map((row) => ({
+      id: row.id,
+      appointment_id: row.appointment_id,
+      notes: row.notes,
+      prescription: row.prescription,
+      follow_up: row.follow_up,
+      created_at: row.created_at,
+      doctor_name: row.doctors?.users?.full_name || null,
+      specialization: row.doctors?.specialization || null,
+    }));
+
+    return res.json(prescriptions);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch prescriptions' });
+  }
+});
+
+router.get('/family', authMiddleware, async (req, res) => {
+  try {
+    const patient = await getPatientByUserId(req.user.id);
+    if (!patient) {
+      return res.status(403).json({ error: 'Patient profile not found for user' });
+    }
+
+    const current = {
+      id: patient.id,
+      full_name: req.user.full_name || null,
+      email: req.user.email,
+    };
+
+    return res.json({
+      current,
+      members: [current],
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch family profile' });
   }
 });
 

@@ -36,11 +36,14 @@ npm run dev
 - **Auth** (`/api/auth`):
   - `POST /api/auth/register`
   - `POST /api/auth/login` (triggers 24-hour appointment reminders for patients)
+  - `POST /api/auth/send-otp`, `POST /api/auth/verify-otp`
 - **Patient** (`/api/patient`, auth required):
   - `GET /api/patient/profile`, `PUT /api/patient/profile`
-  - `POST /api/patient/symptoms` (includes 30-day recurring symptom `trend`)
+  - `POST /api/patient/symptoms` (includes `negated_matches` and 30-day recurring symptom `trend`)
   - `GET /api/patient/doctors`
   - `GET /api/patient/timeline` (returns `{ events, trend_summary }`)
+  - `GET /api/patient/prescriptions`
+  - `GET /api/patient/family`
 - **Appointments** (`/api/appointment`, auth required):
   - `POST /api/appointment/book`
   - `PUT /api/appointment/:id/reschedule`
@@ -51,6 +54,7 @@ npm run dev
   - `PUT /api/doctor/availability`
   - `POST /api/doctor/consultation`
   - `GET /api/doctor/alerts`
+  - `GET /api/doctor/patients`, `GET /api/doctor/stats`
   - `GET /api/doctor/patient/:id`
 - **Admin** (`/api/admin`, admin role required):
   - `GET /api/admin/doctors`, `POST /api/admin/doctors`, `PUT /api/admin/doctors/:id`

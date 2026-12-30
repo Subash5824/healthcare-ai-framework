@@ -245,4 +245,109 @@ router.get('/patient/:id', authMiddleware, async (req, res) => {
   }
 });
 
+router.get('/patients', authMiddleware, async (req, res) => {
+  try {
+    const doctor = await getDoctorByUserId(req.user.id);
+    if (!doctor) {
+      return res.status(403).json({ error: 'Doctor profile not found' });
+    }
+
+    const { data, error } = await supabase
+      .from('appointments')
+      .select('patient_id, slot_time, patients(id, users(full_name, email))')
+      .eq('doctor_id', doctor.id)
+      .order('slot_time', { ascending: false });
+
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    const byPatient = new Map();
+    for (const appt of data || []) {
+      const pid = appt.patient_id;
+      if (!pid) continue;
+      if (!byPatient.has(pid)) {
+        byPatient.set(pid, {
+          patient_id: pid,
+          full_name: appt.patients?.users?.full_name || null,
+          email: appt.patients?.users?.email || null,
+          last_slot_time: appt.slot_time,
+          appointment_count: 1,
+        });
+      } else {
+        byPatient.get(pid).appointment_count += 1;
+      }
+    }
+
+    return res.json(Array.from(byPatient.values()));
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to fetch doctor patients' });
+  }
+});
+
+router.get('/stats', authMiddleware, async (req, res) => {
+  try {
+    const doctor = await getDoctorByUserId(req.user.id);
+    if (!doctor) {
+      return res.status(403).json({ error: 'Doctor profile not found' });
+    }
+
+    const [{ data: appts, error: apptErr }, { data: alerts, error: alertErr }] =
+      await Promise.all([
+        supabase
+          .from('appointments')
+          .select('slot_time, status')
+          .eq('doctor_id', doctor.id),
+        supabase
+          .from('urgent_alerts')
+          .select('id, acknowledged, created_at')
+          .eq('acknowledged', false),
+      ]);
+
+    if (apptErr) {
+      return res.status(500).json({ error: apptErr.message });
+    }
+    if (alertErr) {
+      return res.status(500).json({ error: alertErr.message });
+    }
+
+    const now = new Date();
+    const todayPrefix = now.toISOString().slice(0, 10);
+
+    let today_appointments = 0;
+    let upcoming = 0;
+    let completed = 0;
+    let cancelled = 0;
+
+    for (const appt of appts || []) {
+      const slotDate = appt.slot_time ? new Date(appt.slot_time) : null;
+      if (slotDate && slotDate.toISOString().slice(0, 10) === todayPrefix && appt.status !== 'cancelled') {
+        today_appointments += 1;
+      }
+      if (appt.status === 'completed') {
+        completed += 1;
+      } else if (appt.status === 'cancelled') {
+        cancelled += 1;
+      } else if (slotDate && slotDate >= now) {
+        upcoming += 1;
+      }
+    }
+
+    const enrichedAlerts = withEscalatedFlag(alerts || []);
+    const unacknowledged_alerts = enrichedAlerts.length;
+    const escalated_alerts = enrichedAlerts.filter((a) => a.escalated).length;
+
+    return res.json({
+      today_appointments,
+      upcoming,
+      completed,
+      cancelled,
+      unacknowledged_alerts,
+      escalated_alerts,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to compute doctor stats' });
+  }
+});
+
 module.exports = router;
