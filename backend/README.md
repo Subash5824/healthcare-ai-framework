@@ -40,6 +40,7 @@ npm run dev
 - **Patient** (`/api/patient`, auth required):
   - `GET /api/patient/profile`, `PUT /api/patient/profile`
   - `POST /api/patient/symptoms` (includes `negated_matches` and 30-day recurring symptom `trend`)
+  - `POST /api/patient/guest-symptoms` (public guest triage without persistence)
   - `GET /api/patient/doctors`
   - `GET /api/patient/timeline` (returns `{ events, trend_summary }`)
   - `GET /api/patient/prescriptions`

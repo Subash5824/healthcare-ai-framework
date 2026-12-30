@@ -8,6 +8,36 @@ const { notifyUrgentAlert } = require('../services/mailer');
 const router = express.Router();
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 
+router.post('/guest-symptoms', async (req, res) => {
+  try {
+    const { text } = req.body || {};
+    if (!text || !String(text).trim()) {
+      return res.status(400).json({ error: 'Symptom text is required' });
+    }
+
+    const urgentRes = await axios.post(`${AI_SERVICE_URL}/urgent-check`, { text });
+    const urgentData = urgentRes.data;
+
+    if (urgentData.urgent) {
+      return res.json({
+        urgent: true,
+        matched_pattern: urgentData.matched_pattern,
+      });
+    }
+
+    const predictRes = await axios.post(`${AI_SERVICE_URL}/predict`, { text });
+    return res.json({
+      urgent: false,
+      ...predictRes.data,
+      negated_matches: urgentData.negated_matches || [],
+    });
+  } catch (err) {
+    const status = err.response?.status || 500;
+    const message = err.response?.data?.detail || err.message || 'Failed to process symptoms';
+    return res.status(status).json({ error: message });
+  }
+});
+
 async function getPatientByUserId(userId) {
   const { data, error } = await supabase
     .from('patients')

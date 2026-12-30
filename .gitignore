@@ -4,3 +4,5 @@ node_modules/
 *.pyc
 .DS_Store
 venv/
+dist/
+frontend/dist/
