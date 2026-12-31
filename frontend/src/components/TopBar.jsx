@@ -3,7 +3,12 @@ import { useAuth } from '../auth';
 import Badge from './Badge';
 import { AlertTriangleIcon, DownloadIcon } from './Icons';
 
-export default function TopBar({ title, subtitle }) {
+export default function TopBar({
+  title,
+  subtitle,
+  roleLabel = 'Patient',
+  showEmergency = true,
+}) {
   const { user, canInstall, triggerInstall } = useAuth();
 
   return (
@@ -21,15 +26,17 @@ export default function TopBar({ title, subtitle }) {
           </button>
         )}
 
-        <a href="tel:108" className="btn-emergency">
-          <AlertTriangleIcon />
-          <span>Emergency? Call 108</span>
-        </a>
+        {showEmergency && (
+          <a href="tel:108" className="btn-emergency">
+            <AlertTriangleIcon />
+            <span>Emergency? Call 108</span>
+          </a>
+        )}
 
         {user && (
           <div className="topbar-user">
             <span className="topbar-user-name">{user.full_name || user.email}</span>
-            <Badge variant="teal">Patient</Badge>
+            <Badge variant="teal">{roleLabel}</Badge>
           </div>
         )}
       </div>

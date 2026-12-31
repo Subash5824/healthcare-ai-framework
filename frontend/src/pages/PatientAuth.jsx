@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../auth';
 import Badge from '../components/Badge';
@@ -572,16 +572,24 @@ export default function PatientAuth() {
         onClose={() => setStaffModalOpen(false)}
       >
         <p style={{ marginTop: 0, fontSize: 14, color: '#475569', lineHeight: 1.6 }}>
-          This view is the SymptoCare AI Patient Portal. Doctor and Admin dashboards are served as
-          separate staff portals on top of `/api/doctor/*` and `/api/admin/*`.
+          Practitioners can sign in or register on the Doctor Portal. Admin Portal UI is coming next.
         </p>
-        <button
-          type="button"
-          className="btn btn-primary btn-block"
-          onClick={() => setStaffModalOpen(false)}
-        >
-          Back to Patient Sign In
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Link
+            to="/doctor/login"
+            className="btn btn-primary btn-block"
+            onClick={() => setStaffModalOpen(false)}
+          >
+            Go to Doctor Portal →
+          </Link>
+          <button
+            type="button"
+            className="btn btn-outline btn-block"
+            onClick={() => setStaffModalOpen(false)}
+          >
+            Back to Patient Sign In
+          </button>
+        </div>
       </Modal>
     </div>
   );

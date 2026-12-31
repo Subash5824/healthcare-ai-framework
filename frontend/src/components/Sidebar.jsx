@@ -13,7 +13,7 @@ import {
   TimelineIcon,
 } from './Icons';
 
-const NAV_ITEMS = [
+const PATIENT_NAV_ITEMS = [
   { to: '/patient/overview', label: 'Profile / Overview', icon: HomeIcon },
   { to: '/patient/symptoms', label: 'Symptom Checker', icon: StethoscopeIcon },
   { to: '/patient/doctors', label: 'Find Doctors & Book', icon: DoctorIcon },
@@ -22,12 +22,19 @@ const NAV_ITEMS = [
   { to: '/patient/assistant', label: 'AI Assistant (Agent Chat)', icon: BotIcon },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({
+  navItems = PATIENT_NAV_ITEMS,
+  portalTag = null,
+  showFamily = true,
+  logoutTo = '/',
+  userSubtitle = null,
+}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [family, setFamily] = useState(null);
 
   useEffect(() => {
+    if (!showFamily) return;
     let mounted = true;
     api
       .get('/patient/family')
@@ -38,14 +45,14 @@ export default function Sidebar() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [showFamily]);
 
   const handleLogout = () => {
     logout();
-    navigate('/', { replace: true });
+    navigate(logoutTo, { replace: true });
   };
 
-  const displayName = family?.current?.full_name || user?.full_name || user?.email || 'Patient';
+  const displayName = family?.current?.full_name || user?.full_name || user?.email || 'User';
   const members = family?.members || (family?.current ? [family.current] : []);
 
   return (
@@ -58,8 +65,10 @@ export default function Sidebar() {
         </div>
       </div>
 
-      <nav className="sidebar-nav" aria-label="Patient portal navigation">
-        {NAV_ITEMS.map((item) => {
+      {portalTag && <div className="sidebar-portal-pill">{portalTag}</div>}
+
+      <nav className="sidebar-nav" aria-label="Portal navigation">
+        {navItems.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -68,14 +77,17 @@ export default function Sidebar() {
               className={({ isActive }) => `sidebar-link ${isActive ? 'is-active' : ''}`}
             >
               <Icon />
-              <span>{item.label}</span>
+              <span style={{ flex: 1 }}>{item.label}</span>
+              {typeof item.badge === 'number' && item.badge > 0 && (
+                <span className="sidebar-count-badge">{item.badge}</span>
+              )}
             </NavLink>
           );
         })}
       </nav>
 
       <div className="sidebar-footer">
-        {members.length > 0 && (
+        {showFamily && members.length > 0 && (
           <div className="family-card">
             <div className="family-card-label">Switch Household Profile</div>
             {members.map((m) => (
@@ -92,7 +104,9 @@ export default function Sidebar() {
 
         <div className="sidebar-user-pill">
           <div className="user-avatar-dot">{displayName.charAt(0).toUpperCase()}</div>
-          <span className="truncate">{displayName} (Self)</span>
+          <span className="truncate">
+            {userSubtitle ? `${displayName} (${userSubtitle})` : `${displayName} (Self)`}
+          </span>
         </div>
 
         <button type="button" className="sidebar-logout" onClick={handleLogout}>
