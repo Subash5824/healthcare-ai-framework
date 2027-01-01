@@ -1986,6 +1986,16 @@ textarea {
   margin-top: 6px;
 }
 
+.picker-inline-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.doctor-search-input {
+  max-width: 280px;
+}
+
 /* Responsive Tablet & Mobile */
 @media (max-width: 1180px) {
   .admin-stats-grid {
@@ -2034,7 +2044,10 @@ textarea {
 
   .admin-stats-grid,
   .admin-reports-grid,
-  .doctor-stats-grid {
+  .doctor-stats-grid,
+  .grid-2,
+  .grid-3,
+  .checklist-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2042,9 +2055,6 @@ textarea {
   .admin-status-grid,
   .auth-main,
   .overview-top,
-  .grid-2,
-  .grid-3,
-  .checklist-grid,
   .records-split {
     grid-template-columns: 1fr;
   }
@@ -2088,10 +2098,48 @@ textarea {
   .admin-stats-grid,
   .admin-reports-grid,
   .doctor-stats-grid,
+  .grid-2,
+  .grid-3,
+  .checklist-grid,
+  .symptom-tap-grid,
+  .stepper,
   .form-row-2,
   .add-rule-form,
   .doctor-auth-features {
     grid-template-columns: 1fr;
+  }
+
+  .stepper {
+    gap: 8px;
+  }
+
+  .stepper-item {
+    text-align: left;
+    padding: 10px 14px;
+  }
+
+  .chat-input-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chat-input-bar .btn {
+    width: 100%;
+  }
+
+  .chat-bubble-user,
+  .chat-bubble-agent {
+    max-width: 100%;
+  }
+
+  .picker-inline-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .doctor-search-input {
+    max-width: 100%;
+    width: 100%;
   }
 
   .admin-studio-grid .data-table {
@@ -2121,16 +2169,28 @@ textarea {
   }
 
   .btn,
+  .btn-sm,
+  .btn-emergency,
   .filter-pill,
+  .filter-tab,
+  .slot-btn,
+  .auth-tab,
+  .symptom-tap-btn,
   .hamburger-btn {
     min-height: 40px;
+  }
+
+  .filter-tab {
+    padding: 8px 10px;
+    font-size: 13px;
   }
 
   .admin-actions-row .btn,
   .toolbar-actions .btn,
   .modal-actions-row .btn,
   .admin-alert-actions .btn,
-  .add-rule-form .btn {
+  .add-rule-form .btn,
+  .picker-inline-row .btn {
     width: 100%;
     justify-content: center;
   }
@@ -2154,6 +2214,11 @@ textarea {
 
   .auth-topbar {
     padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+
+  .auth-hero-title {
+    font-size: 28px;
   }
 
   .auth-main {

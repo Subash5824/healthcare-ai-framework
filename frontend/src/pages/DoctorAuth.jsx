@@ -145,7 +145,8 @@ export default function DoctorAuth() {
           )}
           <a href="tel:108" className="btn-emergency">
             <AlertTriangleIcon />
-            <span>Emergency? Call 108</span>
+            <span className="emergency-full">Emergency? Call 108</span>
+            <span className="emergency-short">108</span>
           </a>
         </div>
       </div>

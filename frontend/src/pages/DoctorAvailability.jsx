@@ -200,7 +200,7 @@ export default function DoctorAvailability() {
             <label className="form-label" htmlFor="slot-dt-picker">
               Pick Date &amp; Time
             </label>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="picker-inline-row">
               <input
                 id="slot-dt-picker"
                 type="datetime-local"

@@ -157,8 +157,7 @@ export default function DoctorAppointments() {
 
         <input
           type="search"
-          className="input"
-          style={{ maxWidth: 280 }}
+          className="input doctor-search-input"
           placeholder="Search patient name or ID..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
