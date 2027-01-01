@@ -8,14 +8,31 @@ export default function TopBar({
   subtitle,
   roleLabel = 'Patient',
   showEmergency = true,
+  onMenuClick = null,
 }) {
   const { user, canInstall, triggerInstall } = useAuth();
 
   return (
     <header className="topbar no-print">
-      <div>
-        <h1 className="topbar-title">{title}</h1>
-        {subtitle && <p className="topbar-subtitle">{subtitle}</p>}
+      <div className="topbar-left">
+        {onMenuClick && (
+          <button
+            type="button"
+            className="hamburger-btn"
+            onClick={onMenuClick}
+            aria-label="Open navigation menu"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+        )}
+        <div style={{ minWidth: 0 }}>
+          <h1 className="topbar-title">{title}</h1>
+          {subtitle && <p className="topbar-subtitle">{subtitle}</p>}
+        </div>
       </div>
 
       <div className="topbar-actions">
@@ -29,7 +46,8 @@ export default function TopBar({
         {showEmergency && (
           <a href="tel:108" className="btn-emergency">
             <AlertTriangleIcon />
-            <span>Emergency? Call 108</span>
+            <span className="emergency-full">Emergency? Call 108</span>
+            <span className="emergency-short">108</span>
           </a>
         )}
 

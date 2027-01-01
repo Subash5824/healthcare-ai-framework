@@ -14,6 +14,7 @@ import TopBar from './TopBar';
 export default function DoctorLayout({ title, subtitle, children }) {
   const [unackCount, setUnackCount] = useState(0);
   const [specialization, setSpecialization] = useState('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -51,9 +52,17 @@ export default function DoctorLayout({ title, subtitle, children }) {
         showFamily={false}
         logoutTo="/doctor/login"
         userSubtitle={specialization || 'Doctor'}
+        mobileOpen={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
       />
       <div className="portal-main">
-        <TopBar title={title} subtitle={subtitle} roleLabel="Doctor" showEmergency={false} />
+        <TopBar
+          title={title}
+          subtitle={subtitle}
+          roleLabel="Doctor"
+          showEmergency={false}
+          onMenuClick={() => setMobileNavOpen(true)}
+        />
         <main className="portal-content">{children}</main>
         <footer className="portal-footer no-print">
           This system provides symptom-based guidance and urgent alerts only. It is not a medical

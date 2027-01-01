@@ -4,7 +4,9 @@ import { useAuth } from '../auth';
 
 export default function ProtectedRoute({ role, redirectTo, children }) {
   const { isAuthenticated, user } = useAuth();
-  const fallback = redirectTo || (role === 'doctor' ? '/doctor/login' : '/');
+  const defaultRedirect =
+    role === 'doctor' ? '/doctor/login' : role === 'admin' ? '/admin/login' : '/';
+  const fallback = redirectTo || defaultRedirect;
 
   if (!isAuthenticated) {
     return <Navigate to={fallback} replace />;
