@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../auth';
 import Badge from '../components/Badge';
+import PasswordInput from '../components/PasswordInput';
 import {
   AlertTriangleIcon,
   BellIcon,
@@ -155,14 +156,13 @@ export default function AdminAuth() {
                 <label className="form-label" htmlFor="admin-password">
                   Password
                 </label>
-                <input
+                <PasswordInput
                   id="admin-password"
-                  type="password"
-                  className="input"
                   placeholder="Enter administrator password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  autoComplete="current-password"
                 />
               </div>
 

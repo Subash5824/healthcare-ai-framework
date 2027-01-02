@@ -7,25 +7,52 @@ import { formatDateTime, getErrorMessage } from '../utils/booking';
 
 const ALERT_FILTERS = [
   { key: 'all', label: 'All' },
-  { key: 'unacknowledged', label: 'Unacknowledged' },
+  { key: 'unacknowledged', label: 'Pending / Unacknowledged' },
   { key: 'escalated', label: 'Escalated' },
-  { key: 'acknowledged', label: 'Acknowledged' },
+  { key: 'acknowledged', label: 'Reviewed / Acknowledged' },
 ];
+
+const STATUS_BADGE = {
+  pending: 'amber',
+  assigned: 'green',
+  non_urgent: 'neutral',
+  resolved: 'blue',
+};
 
 export default function AdminAlerts() {
   const [alerts, setAlerts] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [selectedDoctorByAlert, setSelectedDoctorByAlert] = useState({});
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const loadAlerts = async () => {
+  const loadData = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await api.get('/admin/alerts');
-      setAlerts(res.data?.alerts || []);
+      const [alertsRes, doctorsRes] = await Promise.all([
+        api.get('/admin/alerts'),
+        api.get('/admin/doctors'),
+      ]);
+      const fetchedAlerts = alertsRes.data?.alerts || [];
+      const fetchedDoctors = doctorsRes.data?.doctors || [];
+      setAlerts(fetchedAlerts);
+      setDoctors(fetchedDoctors);
+
+      if (fetchedDoctors.length > 0) {
+        setSelectedDoctorByAlert((prev) => {
+          const next = { ...prev };
+          for (const a of fetchedAlerts) {
+            if (!next[a.id]) {
+              next[a.id] = a.assigned_doctor_id || fetchedDoctors[0].id;
+            }
+          }
+          return next;
+        });
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load urgent alerts.'));
     } finally {
@@ -34,7 +61,7 @@ export default function AdminAlerts() {
   };
 
   useEffect(() => {
-    loadAlerts();
+    loadData();
   }, []);
 
   const counts = useMemo(() => {
@@ -60,9 +87,48 @@ export default function AdminAlerts() {
     try {
       await api.post(`/admin/alerts/${alertId}/acknowledge`);
       setNotice('Urgent alert acknowledged and escalation cleared.');
-      await loadAlerts();
+      await loadData();
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to acknowledge alert.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAssignDoctor = async (alertId) => {
+    const doctorId = selectedDoctorByAlert[alertId];
+    if (!doctorId) {
+      setError('Please select a doctor before assigning.');
+      return;
+    }
+    setBusyId(`assign-${alertId}`);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.post(`/admin/urgent-alerts/${alertId}/assign`, {
+        doctor_id: doctorId,
+      });
+      setNotice(
+        `Doctor assigned and notified (Email: ${res.data?.doctor_notified || 'dispatched'}).`
+      );
+      await loadData();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to assign doctor to urgent alert.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkNonUrgent = async (alertId) => {
+    setBusyId(`nonurgent-${alertId}`);
+    setError('');
+    setNotice('');
+    try {
+      await api.post(`/admin/urgent-alerts/${alertId}/mark-non-urgent`);
+      setNotice('Alert marked as non-urgent and closed.');
+      await loadData();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to mark alert as non-urgent.'));
     } finally {
       setBusyId(null);
     }
@@ -75,7 +141,7 @@ export default function AdminAlerts() {
     try {
       const res = await api.post('/admin/notify-urgent', { alert_id: alertId });
       setNotice(`Staff re-notified. Delivery status: ${res.data?.notification_status || 'dispatched'}`);
-      await loadAlerts();
+      await loadData();
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to dispatch urgent notification.'));
     } finally {
@@ -83,10 +149,21 @@ export default function AdminAlerts() {
     }
   };
 
+  const formatQaSummary = (qa) => {
+    if (!qa || typeof qa !== 'object') return null;
+    const parts = [];
+    if (qa.severe_now !== undefined) parts.push(`Severe now: ${qa.severe_now ? 'Yes' : 'No'}`);
+    if (qa.sudden_worsening !== undefined)
+      parts.push(`Sudden/worse: ${qa.sudden_worsening ? 'Yes' : 'No'}`);
+    if (qa.breathing_or_consciousness !== undefined)
+      parts.push(`Breathless/dizzy: ${qa.breathing_or_consciousness ? 'Yes' : 'No'}`);
+    return { score: qa.score ?? null, parts };
+  };
+
   return (
     <AdminLayout
       title="Urgent Alerts &amp; Escalation Monitor"
-      subtitle="Acknowledge critical symptom alerts within 5 minutes or re-trigger staff notifications"
+      subtitle="Verify urgent triage requests, call back patients, assign doctors, or mark non-urgent"
     >
       {error && <div className="alert alert-error">{error}</div>}
       {notice && <div className="alert alert-success">{notice}</div>}
@@ -109,7 +186,7 @@ export default function AdminAlerts() {
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            onClick={loadAlerts}
+            onClick={loadData}
             disabled={loading}
           >
             {loading ? 'Refreshing...' : 'Refresh'}
@@ -128,6 +205,13 @@ export default function AdminAlerts() {
             {filteredAlerts.map((alert) => {
               const isEsc = Boolean(alert.escalated);
               const isAck = Boolean(alert.acknowledged);
+              const statusVal = alert.status || (isAck ? 'resolved' : 'pending');
+              const qaInfo = formatQaSummary(alert.qa_answers);
+              const hist = alert.history_counts;
+              const patientLabel =
+                alert.patient?.full_name ||
+                `Patient #${alert.patient_id ? alert.patient_id.slice(0, 8) : 'Unknown'}`;
+
               return (
                 <article
                   key={alert.id}
@@ -138,18 +222,52 @@ export default function AdminAlerts() {
                       <Badge variant="red">
                         <AlertTriangleIcon /> Pattern: {alert.matched_pattern || 'Urgent'}
                       </Badge>
+                      <Badge variant={STATUS_BADGE[statusVal] || 'neutral'}>
+                        Status: {statusVal.replace('_', ' ')}
+                      </Badge>
                       {isEsc && <Badge variant="red">ESCALATED (&gt;5m)</Badge>}
                       <Badge variant={isAck ? 'green' : 'amber'}>
                         {isAck ? 'Acknowledged' : 'Pending Review'}
                       </Badge>
-                      <span className="mono-chip">
-                        Patient #{alert.patient_id ? alert.patient_id.slice(0, 8) : 'Unknown'}
-                      </span>
+                      <span className="mono-chip">{patientLabel}</span>
+                      {hist && (
+                        <Badge variant="blue">
+                          History: {hist.total_symptom_logs} checks • {hist.urgent_alerts_count}{' '}
+                          alerts • {hist.total_appointments} visits
+                        </Badge>
+                      )}
                     </div>
 
                     <p className="admin-alert-symptom">
                       &ldquo;{alert.symptom_text || 'No raw symptom text logged.'}&rdquo;
                     </p>
+
+                    {alert.callback_phone && (
+                      <div className="alert-callback-row">
+                        <span>Callback Phone:</span>
+                        <a href={`tel:${alert.callback_phone}`} className="callback-tel-link">
+                          Call {alert.callback_phone}
+                        </a>
+                      </div>
+                    )}
+
+                    {qaInfo && (
+                      <div className="alert-qa-summary">
+                        <strong>Quick Q&amp;A (Score: {qaInfo.score ?? 'N/A'}/3):</strong>{' '}
+                        {qaInfo.parts.length > 0 ? qaInfo.parts.join(' • ') : 'Submitted'}
+                      </div>
+                    )}
+
+                    {alert.assigned_doctor && (
+                      <div className="alert-assigned-note">
+                        Assigned Doctor:{' '}
+                        <strong>
+                          {alert.assigned_doctor.full_name || 'Doctor'} (
+                          {alert.assigned_doctor.specialization})
+                        </strong>
+                        {alert.assigned_at ? ` • ${formatDateTime(alert.assigned_at)}` : ''}
+                      </div>
+                    )}
 
                     <div className="admin-alert-meta">
                       <span>Triggered: {formatDateTime(alert.created_at)}</span>
@@ -161,13 +279,56 @@ export default function AdminAlerts() {
                         <span>Acked At: {formatDateTime(alert.acknowledged_at)}</span>
                       )}
                     </div>
+
+                    {statusVal === 'pending' && (
+                      <div className="admin-assign-bar">
+                        <select
+                          className="form-input form-input-compact"
+                          value={selectedDoctorByAlert[alert.id] || ''}
+                          onChange={(e) =>
+                            setSelectedDoctorByAlert((prev) => ({
+                              ...prev,
+                              [alert.id]: e.target.value,
+                            }))
+                          }
+                          aria-label="Select doctor to assign"
+                        >
+                          {doctors.map((doc) => (
+                            <option key={doc.id} value={doc.id}>
+                              {doc.users?.full_name || doc.users?.email || 'Doctor'} (
+                              {doc.specialization})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleAssignDoctor(alert.id)}
+                          disabled={busyId === `assign-${alert.id}` || doctors.length === 0}
+                        >
+                          {busyId === `assign-${alert.id}`
+                            ? 'Assigning...'
+                            : 'Assign & Notify Doctor'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => handleMarkNonUrgent(alert.id)}
+                          disabled={busyId === `nonurgent-${alert.id}`}
+                        >
+                          {busyId === `nonurgent-${alert.id}`
+                            ? 'Updating...'
+                            : 'Mark as Non-Urgent'}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="admin-alert-actions">
                     {!isAck && (
                       <button
                         type="button"
-                        className="btn btn-primary btn-sm"
+                        className="btn btn-outline btn-sm"
                         onClick={() => handleAcknowledge(alert.id)}
                         disabled={busyId === `ack-${alert.id}`}
                       >

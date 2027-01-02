@@ -12,6 +12,9 @@ const EVENT_META = {
   symptom_submitted: { label: 'Symptom Submitted', variant: 'teal', dot: 'dot-teal', group: 'symptoms' },
   agent_recommendation: { label: 'AI Agent Recommendation', variant: 'teal', dot: 'dot-teal', group: 'symptoms' },
   urgent_alert: { label: 'Urgent Alert Raised', variant: 'red', dot: 'dot-red', group: 'alerts' },
+  urgent_request_sent_to_admin: { label: 'Urgent Request Sent', variant: 'amber', dot: 'dot-red', group: 'alerts' },
+  urgent_doctor_assigned: { label: 'Doctor Assigned (Urgent)', variant: 'green', dot: 'dot-green', group: 'alerts' },
+  urgent_marked_non_urgent: { label: 'Marked Non-Urgent', variant: 'neutral', dot: 'dot-teal', group: 'alerts' },
   consultation_completed: { label: 'Consultation Completed', variant: 'green', dot: 'dot-green', group: 'consultations' },
 };
 
@@ -139,10 +142,25 @@ export default function PatientTimeline() {
         detail: `Routing: ${d.routing || d.decision || 'evaluated'}`,
       };
     }
-    if (ev.event_type === 'urgent_alert') {
+    if (ev.event_type === 'urgent_alert' || ev.event_type === 'urgent_request_sent_to_admin') {
       return {
-        title: `Urgent Pattern Flagged: ${d.matched_pattern || 'Alert'}`,
-        detail: 'Emergency screening triggered • Hospital staff notified',
+        title: `Urgent Request: ${d.matched_pattern || 'Alert'}`,
+        detail:
+          ev.event_type === 'urgent_request_sent_to_admin'
+            ? `Sent to Admin review (${d.verification_score ?? '?'}/3) • Callback: ${d.callback_phone || 'N/A'}`
+            : 'Emergency screening triggered • Hospital staff notified',
+      };
+    }
+    if (ev.event_type === 'urgent_doctor_assigned') {
+      return {
+        title: `Assigned Doctor: ${d.doctor_name || 'On-Call Doctor'} (${d.specialization || 'Specialist'})`,
+        detail: 'Admin verified urgent request and notified doctor',
+      };
+    }
+    if (ev.event_type === 'urgent_marked_non_urgent') {
+      return {
+        title: `Marked Non-Urgent: ${d.matched_pattern || 'Triage Request'}`,
+        detail: 'Admin reviewed and closed urgent flag; regular booking advised',
       };
     }
     if (ev.event_type === 'consultation_completed') {

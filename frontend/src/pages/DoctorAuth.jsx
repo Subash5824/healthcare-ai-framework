@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../auth';
 import Badge from '../components/Badge';
+import PasswordInput from '../components/PasswordInput';
 import {
   AlertTriangleIcon,
   BellIcon,
@@ -254,14 +255,13 @@ export default function DoctorAuth() {
                   <label className="form-label" htmlFor="doc-login-password">
                     Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="doc-login-password"
-                    type="password"
-                    className="input"
                     placeholder="Enter your password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     required
+                    autoComplete="current-password"
                   />
                 </div>
 
@@ -362,15 +362,14 @@ export default function DoctorAuth() {
                   <label className="form-label" htmlFor="doc-reg-pass">
                     Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="doc-reg-pass"
-                    type="password"
                     minLength={6}
-                    className="input"
                     placeholder="Create a password (min 6 chars)"
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     required
+                    autoComplete="new-password"
                   />
                 </div>
 

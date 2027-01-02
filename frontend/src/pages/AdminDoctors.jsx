@@ -3,6 +3,7 @@ import api from '../api';
 import AdminLayout from '../components/AdminLayout';
 import Badge from '../components/Badge';
 import Modal from '../components/Modal';
+import PasswordInput from '../components/PasswordInput';
 import { getErrorMessage } from '../utils/booking';
 
 const INITIAL_CREATE = {
@@ -343,15 +344,15 @@ export default function AdminDoctors() {
               <label className="form-label" htmlFor="doc-password">
                 Temporary Password
               </label>
-              <input
+              <PasswordInput
                 id="doc-password"
-                type="password"
                 className="form-input"
                 placeholder="Minimum 6 characters"
                 value={createForm.password}
                 onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
                 required
                 minLength={6}
+                autoComplete="new-password"
               />
             </div>
           </div>

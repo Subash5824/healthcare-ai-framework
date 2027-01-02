@@ -105,7 +105,14 @@ export default function PatientOverview() {
 
   const recentSymptomEvent = useMemo(() => {
     return (timeline.events || []).find((ev) =>
-      ['symptom_submitted', 'agent_recommendation', 'urgent_alert'].includes(ev.event_type)
+      [
+        'symptom_submitted',
+        'agent_recommendation',
+        'urgent_alert',
+        'urgent_request_sent_to_admin',
+        'urgent_doctor_assigned',
+        'urgent_marked_non_urgent',
+      ].includes(ev.event_type)
     );
   }, [timeline.events]);
 

@@ -174,9 +174,139 @@ async function notifyUrgentAlert(alert_id) {
   }
 }
 
+async function notifyAdminUrgentRequest(alert_id, historySummary = {}) {
+  try {
+    const { data: alert, error: alertErr } = await supabase
+      .from('urgent_alerts')
+      .select('id, patient_id, symptom_text, matched_pattern, callback_phone, qa_answers')
+      .eq('id', alert_id)
+      .single();
+
+    if (alertErr || !alert) {
+      return { ok: false, status: 'alert_not_found' };
+    }
+
+    const { data: patient } = await supabase
+      .from('patients')
+      .select('id, user_id')
+      .eq('id', alert.patient_id)
+      .single();
+
+    let patientName = 'Unknown Patient';
+    let patientEmail = '';
+    if (patient?.user_id) {
+      const { data: patientUser } = await supabase
+        .from('users')
+        .select('full_name, email')
+        .eq('id', patient.user_id)
+        .single();
+      if (patientUser) {
+        patientName = patientUser.full_name || patientUser.email || patientName;
+        patientEmail = patientUser.email || '';
+      }
+    }
+
+    const { data: admins } = await supabase
+      .from('users')
+      .select('id, email, full_name, role')
+      .eq('role', 'admin');
+
+    const qaScore = alert.qa_answers?.score ?? 'N/A';
+    const subject = 'URGENT VERIFICATION REQUEST (ADMIN REVIEW)';
+    const body =
+      `A patient confirmed an urgent symptom triage request.\n` +
+      `Patient: ${patientName}${patientEmail ? ` (${patientEmail})` : ''}\n` +
+      `Callback Number: ${alert.callback_phone || 'Not provided'}\n` +
+      `Matched Pattern: ${alert.matched_pattern}\n` +
+      `Symptom Text: ${alert.symptom_text}\n` +
+      `Verification Score: ${qaScore}/3\n` +
+      `Patient History: ${historySummary.total_symptom_logs ?? 0} symptom checks, ` +
+      `${historySummary.urgent_alerts_count ?? 0} prior alerts, ` +
+      `${historySummary.total_appointments ?? 0} appointments.\n` +
+      `Please review and assign a doctor or mark non-urgent in Admin Portal.`;
+
+    const statuses = [];
+    for (const admin of admins || []) {
+      const emailStatus = await sendEmail(admin.email, subject, body);
+      statuses.push(`email:${emailStatus}`);
+      await logNotification({
+        recipient_user_id: admin.id,
+        channel: 'email',
+        subject,
+        body,
+        status: emailStatus,
+      });
+    }
+
+    const summaryStatus = statuses.length > 0 ? [...new Set(statuses)].join(',') : 'skipped';
+    await supabase
+      .from('urgent_alerts')
+      .update({ notification_status: summaryStatus })
+      .eq('id', alert_id);
+
+    return { ok: true, notification_status: summaryStatus };
+  } catch (err) {
+    console.error('notifyAdminUrgentRequest error:', err.message);
+    return { ok: false, status: 'failed' };
+  }
+}
+
+async function notifyAssignedDoctorUrgentAlert(alert, doctorRecord) {
+  try {
+    const doctorUser = doctorRecord?.users;
+    if (!doctorUser?.id || !doctorUser?.email) {
+      return 'skipped';
+    }
+
+    const { data: patient } = await supabase
+      .from('patients')
+      .select('id, user_id')
+      .eq('id', alert.patient_id)
+      .single();
+
+    let patientName = 'Patient';
+    let patientEmail = '';
+    if (patient?.user_id) {
+      const { data: patientUser } = await supabase
+        .from('users')
+        .select('full_name, email')
+        .eq('id', patient.user_id)
+        .single();
+      if (patientUser) {
+        patientName = patientUser.full_name || patientUser.email || patientName;
+        patientEmail = patientUser.email || '';
+      }
+    }
+
+    const subject = 'ASSIGNED URGENT PATIENT ALERT';
+    const body =
+      `Admin has assigned an urgent triage alert to Dr. ${doctorUser.full_name || 'Doctor'} (${doctorRecord.specialization}).\n` +
+      `Patient: ${patientName}${patientEmail ? ` (${patientEmail})` : ''}\n` +
+      `Callback Number: ${alert.callback_phone || 'Not provided'}\n` +
+      `Matched Pattern: ${alert.matched_pattern}\n` +
+      `Symptom Text: ${alert.symptom_text}\n` +
+      `Q&A Urgency Score: ${alert.qa_answers?.score ?? 'N/A'}/3`;
+
+    const emailStatus = await sendEmail(doctorUser.email, subject, body);
+    await logNotification({
+      recipient_user_id: doctorUser.id,
+      channel: 'email',
+      subject,
+      body,
+      status: emailStatus,
+    });
+    return emailStatus;
+  } catch (err) {
+    console.error('notifyAssignedDoctorUrgentAlert error:', err.message);
+    return 'failed';
+  }
+}
+
 module.exports = {
   sendEmail,
   sendSMS,
   notifyUrgentAlert,
+  notifyAdminUrgentRequest,
+  notifyAssignedDoctorUrgentAlert,
   logNotification,
 };

@@ -2,8 +2,12 @@ const express = require('express');
 const axios = require('axios');
 const { supabase } = require('../config/supabase');
 const authMiddleware = require('../middleware/auth');
-const { notifyUrgentAlert } = require('../services/mailer');
+const {
+  notifyUrgentAlert,
+  notifyAssignedDoctorUrgentAlert,
+} = require('../services/mailer');
 const { withEscalatedFlag } = require('../helpers/alerts');
+const { logTimeline } = require('../services/timeline');
 
 const router = express.Router();
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
@@ -122,9 +126,178 @@ router.get('/alerts', async (_req, res) => {
     if (error) {
       return res.status(500).json({ error: error.message });
     }
-    return res.json({ alerts: withEscalatedFlag(data) });
+
+    const alerts = withEscalatedFlag(data);
+    const patientIds = [...new Set(alerts.map((a) => a.patient_id).filter(Boolean))];
+    const doctorIds = [...new Set(alerts.map((a) => a.assigned_doctor_id).filter(Boolean))];
+
+    const [patientsRes, doctorsRes, logsRes, allAlertsRes, apptsRes] = await Promise.all([
+      patientIds.length
+        ? supabase
+            .from('patients')
+            .select('id, age, gender, users(full_name, email)')
+            .in('id', patientIds)
+        : Promise.resolve({ data: [] }),
+      doctorIds.length
+        ? supabase
+            .from('doctors')
+            .select('id, specialization, users(full_name, email)')
+            .in('id', doctorIds)
+        : Promise.resolve({ data: [] }),
+      patientIds.length
+        ? supabase.from('symptom_logs').select('patient_id').in('patient_id', patientIds)
+        : Promise.resolve({ data: [] }),
+      patientIds.length
+        ? supabase.from('urgent_alerts').select('patient_id').in('patient_id', patientIds)
+        : Promise.resolve({ data: [] }),
+      patientIds.length
+        ? supabase.from('appointments').select('patient_id').in('patient_id', patientIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const patientMap = new Map((patientsRes.data || []).map((p) => [p.id, p]));
+    const doctorMap = new Map((doctorsRes.data || []).map((d) => [d.id, d]));
+
+    const logCounts = new Map();
+    for (const r of logsRes.data || []) {
+      logCounts.set(r.patient_id, (logCounts.get(r.patient_id) || 0) + 1);
+    }
+    const alertCounts = new Map();
+    for (const r of allAlertsRes.data || []) {
+      alertCounts.set(r.patient_id, (alertCounts.get(r.patient_id) || 0) + 1);
+    }
+    const apptCounts = new Map();
+    for (const r of apptsRes.data || []) {
+      apptCounts.set(r.patient_id, (apptCounts.get(r.patient_id) || 0) + 1);
+    }
+
+    const enriched = alerts.map((a) => {
+      const pat = patientMap.get(a.patient_id);
+      const doc = a.assigned_doctor_id ? doctorMap.get(a.assigned_doctor_id) : null;
+      return {
+        ...a,
+        patient: pat
+          ? {
+              id: pat.id,
+              full_name: pat.users?.full_name || null,
+              email: pat.users?.email || null,
+              age: pat.age,
+              gender: pat.gender,
+            }
+          : null,
+        assigned_doctor: doc
+          ? {
+              id: doc.id,
+              specialization: doc.specialization,
+              full_name: doc.users?.full_name || null,
+              email: doc.users?.email || null,
+            }
+          : null,
+        history_counts: {
+          total_symptom_logs: logCounts.get(a.patient_id) || 0,
+          urgent_alerts_count: alertCounts.get(a.patient_id) || 0,
+          total_appointments: apptCounts.get(a.patient_id) || 0,
+        },
+      };
+    });
+
+    return res.json({ alerts: enriched });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to fetch alerts' });
+  }
+});
+
+router.post('/urgent-alerts/:id/assign', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { doctor_id } = req.body || {};
+    if (!doctor_id) {
+      return res.status(400).json({ error: 'doctor_id is required' });
+    }
+
+    const { data: doctor, error: docErr } = await supabase
+      .from('doctors')
+      .select('id, specialization, user_id, users(id, full_name, email)')
+      .eq('id', doctor_id)
+      .single();
+
+    if (docErr || !doctor) {
+      return res.status(404).json({ error: 'Doctor not found' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: alert, error: updateErr } = await supabase
+      .from('urgent_alerts')
+      .update({
+        status: 'assigned',
+        assigned_doctor_id: doctor.id,
+        assigned_at: nowIso,
+        acknowledged: true,
+        acknowledged_at: nowIso,
+        acknowledged_by: req.user.id,
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (updateErr || !alert) {
+      return res.status(400).json({ error: updateErr?.message || 'Failed to assign alert' });
+    }
+
+    const emailStatus = await notifyAssignedDoctorUrgentAlert(alert, doctor);
+
+    await supabase
+      .from('urgent_alerts')
+      .update({ notification_status: `doctor_assigned:${emailStatus}` })
+      .eq('id', id);
+
+    await logTimeline(alert.patient_id, 'urgent_doctor_assigned', {
+      alert_id: alert.id,
+      doctor_id: doctor.id,
+      doctor_name: doctor.users?.full_name || null,
+      specialization: doctor.specialization,
+    });
+
+    return res.json({
+      ok: true,
+      status: 'assigned',
+      alert: { ...alert, notification_status: `doctor_assigned:${emailStatus}` },
+      doctor_notified: emailStatus,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to assign urgent alert' });
+  }
+});
+
+router.post('/urgent-alerts/:id/mark-non-urgent', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const nowIso = new Date().toISOString();
+
+    const { data: alert, error: updateErr } = await supabase
+      .from('urgent_alerts')
+      .update({
+        status: 'non_urgent',
+        acknowledged: true,
+        acknowledged_at: nowIso,
+        acknowledged_by: req.user.id,
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (updateErr || !alert) {
+      return res.status(400).json({ error: updateErr?.message || 'Failed to mark alert non-urgent' });
+    }
+
+    await logTimeline(alert.patient_id, 'urgent_marked_non_urgent', {
+      alert_id: alert.id,
+      matched_pattern: alert.matched_pattern,
+    });
+
+    return res.json({ ok: true, status: 'non_urgent', alert });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to mark alert non-urgent' });
   }
 });
 

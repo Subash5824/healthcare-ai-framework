@@ -12,6 +12,7 @@ import {
   StethoscopeIcon,
 } from '../components/Icons';
 import Modal from '../components/Modal';
+import PasswordInput from '../components/PasswordInput';
 import { getErrorMessage } from '../utils/booking';
 
 export default function PatientAuth() {
@@ -297,14 +298,13 @@ export default function PatientAuth() {
                   <label className="form-label" htmlFor="login-password">
                     Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="login-password"
-                    type="password"
-                    className="input"
                     placeholder="Enter your password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     required
+                    autoComplete="current-password"
                   />
                 </div>
 
@@ -405,15 +405,14 @@ export default function PatientAuth() {
                   <label className="form-label" htmlFor="reg-password">
                     Password
                   </label>
-                  <input
+                  <PasswordInput
                     id="reg-password"
-                    type="password"
                     minLength={6}
-                    className="input"
                     placeholder="Create a password (min 6 chars)"
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     required
+                    autoComplete="new-password"
                   />
                 </div>
 
